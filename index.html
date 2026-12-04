@@ -1,0 +1,1491 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no" />
+  <title>MLB-MAN | Retro Arcade</title>
+  <script src="https://cdn.tailwindcss.com"></script>
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;600;700;800&family=Press+Start+2P&display=swap" rel="stylesheet">
+  <style>
+    :root {
+      --arcade-bg: #05050a;
+      --neon-blue: #2563eb;
+      --neon-cyan: #22d3ee;
+      --neon-yellow: #facc15;
+      --neon-red: #ef4444;
+      --neon-amber: #f59e0b;
+    }
+
+    * {
+      box-sizing: border-box;
+      -webkit-tap-highlight-color: transparent;
+    }
+
+    body {
+      background-color: var(--arcade-bg);
+      color: #f8fafc;
+      font-family: 'Inter', system-ui, -apple-system, sans-serif;
+      margin: 0;
+      padding: 0;
+      overflow-x: hidden;
+      min-height: 100vh;
+    }
+
+    .font-arcade {
+      font-family: 'Press Start 2P', monospace;
+    }
+
+    /* Subtle arcade CRT scanline overlay on canvas wrapper */
+    .arcade-cabinet {
+      position: relative;
+      background: #000;
+      border: 3px solid #1d4ed8;
+      box-shadow: 0 0 24px rgba(37, 99, 235, 0.45), inset 0 0 18px rgba(37, 99, 235, 0.25);
+      transition: border-color 0.2s ease, box-shadow 0.2s ease;
+    }
+
+    .arcade-cabinet.warning-state {
+      border-color: #f59e0b;
+      box-shadow: 0 0 32px rgba(245, 158, 11, 0.8), inset 0 0 20px rgba(245, 158, 11, 0.35);
+      animation: pulseWarning 0.35s infinite alternate;
+    }
+
+    .arcade-cabinet.reversal-state {
+      border-color: #ef4444;
+      box-shadow: 0 0 38px rgba(239, 68, 68, 0.9), inset 0 0 24px rgba(239, 68, 68, 0.4);
+      animation: pulseReversal 0.25s infinite alternate;
+    }
+
+    @keyframes pulseWarning {
+      from { border-color: #f59e0b; box-shadow: 0 0 20px rgba(245, 158, 11, 0.6); }
+      to { border-color: #fde047; box-shadow: 0 0 38px rgba(253, 224, 71, 0.95); }
+    }
+
+    @keyframes pulseReversal {
+      from { border-color: #ef4444; box-shadow: 0 0 24px rgba(239, 68, 68, 0.75); }
+      to { border-color: #facc15; box-shadow: 0 0 42px rgba(250, 204, 21, 0.95); }
+    }
+
+    canvas {
+      display: block;
+      width: 100%;
+      height: auto;
+      touch-action: none;
+    }
+
+    /* Arcade button styling */
+    .arcade-btn {
+      background: linear-gradient(180deg, #1e293b 0%, #0f172a 100%);
+      border: 2px solid #3b82f6;
+      box-shadow: 0 4px 0 #1d4ed8, 0 0 12px rgba(59, 130, 246, 0.35);
+      transition: transform 0.08s ease, box-shadow 0.08s ease, background 0.15s ease;
+    }
+    .arcade-btn:active {
+      transform: translateY(3px);
+      box-shadow: 0 1px 0 #1d4ed8, 0 0 6px rgba(59, 130, 246, 0.5);
+    }
+
+    .dpad-btn {
+      background: linear-gradient(180deg, #1e293b 0%, #0f172a 100%);
+      border: 2px solid #38bdf8;
+      box-shadow: 0 4px 0 #0369a1;
+      user-select: none;
+      touch-action: manipulation;
+    }
+    .dpad-btn:active {
+      transform: translateY(3px);
+      box-shadow: 0 1px 0 #0369a1;
+      background: #0284c7;
+    }
+
+    /* Owner card entrance animation */
+    @keyframes slideInCard {
+      from {
+        opacity: 0;
+        transform: translateY(-10px) scale(0.97);
+      }
+      to {
+        opacity: 1;
+        transform: translateY(0) scale(1);
+      }
+    }
+    .owner-card-enter {
+      animation: slideInCard 0.3s cubic-bezier(0.16, 1, 0.3, 1) forwards;
+    }
+
+    /* Custom scrollbar */
+    ::-webkit-scrollbar {
+      width: 8px;
+      height: 8px;
+    }
+    ::-webkit-scrollbar-track {
+      background: #0b0f19;
+    }
+    ::-webkit-scrollbar-thumb {
+      background: #1d4ed8;
+      border-radius: 4px;
+    }
+  </style>
+</head>
+<body class="flex flex-col items-center px-2 sm:px-4 py-4 selection:bg-yellow-400 selection:text-black">
+
+  <!-- HEADER & CONTROLS BAR -->
+  <header class="w-full max-w-3xl flex flex-wrap items-center justify-between gap-2 mb-3">
+    <div class="flex items-center gap-3">
+      <div class="w-9 h-9 rounded-full bg-yellow-400 flex items-center justify-center shadow-[0_0_15px_rgba(250,204,21,0.7)] relative overflow-hidden shrink-0">
+        <!-- Mini Pac-Man SVG Icon -->
+        <svg viewBox="0 0 32 32" class="w-8 h-8">
+          <path d="M16,16 L30,8 A15,15 0 1,0 30,24 Z" fill="#facc15" stroke="#000" stroke-width="1"/>
+          <circle cx="16" cy="9" r="2" fill="#000"/>
+        </svg>
+      </div>
+      <div>
+        <h1 class="font-arcade text-lg sm:text-2xl text-yellow-400 tracking-wider drop-shadow-[0_0_10px_rgba(250,204,21,0.6)]">
+          MLB-MAN
+        </h1>
+        <p class="text-[11px] sm:text-xs text-cyan-300 font-semibold tracking-wide">
+          EAT ALL 30 MLB FRANCHISES • SURVIVE THE REVERSAL
+        </p>
+      </div>
+    </div>
+
+    <div class="flex items-center gap-2">
+      <button id="btnAllTeams" class="arcade-btn text-xs font-bold text-cyan-200 px-3 py-2 rounded-lg hover:text-white cursor-pointer">
+        30 Teams &amp; Values
+      </button>
+      <button id="btnPause" class="arcade-btn text-xs font-bold text-yellow-300 px-3 py-2 rounded-lg hover:text-white cursor-pointer">
+        Pause
+      </button>
+      <button id="btnMute" class="arcade-btn text-xs font-bold text-slate-200 px-3 py-2 rounded-lg hover:text-white cursor-pointer" title="Toggle Sound">
+        🔊 SFX
+      </button>
+    </div>
+  </header>
+
+  <!-- CLASSIC ARCADE HUD -->
+  <section class="w-full max-w-3xl bg-slate-950/90 border-2 border-blue-800/80 rounded-xl p-3 mb-3 shadow-[0_0_20px_rgba(29,78,216,0.25)]">
+    <div class="grid grid-cols-2 sm:grid-cols-4 gap-3 text-center mb-2.5">
+      <div class="bg-black/70 rounded-lg py-1.5 px-2 border border-slate-800">
+        <div class="font-arcade text-[9px] text-cyan-400 mb-1">1UP SCORE</div>
+        <div id="hudScore" class="font-arcade text-sm sm:text-base text-white">0</div>
+      </div>
+      <div class="bg-black/70 rounded-lg py-1.5 px-2 border border-slate-800">
+        <div class="font-arcade text-[9px] text-yellow-400 mb-1">HIGH SCORE</div>
+        <div id="hudHighScore" class="font-arcade text-sm sm:text-base text-yellow-300">0</div>
+      </div>
+      <div class="bg-black/70 rounded-lg py-1.5 px-2 border border-slate-800">
+        <div class="font-arcade text-[9px] text-emerald-400 mb-1">TEAMS EATEN</div>
+        <div id="hudTeams" class="font-arcade text-sm sm:text-base text-emerald-300">0 / 30</div>
+      </div>
+      <div class="bg-black/70 rounded-lg py-1.5 px-2 border border-slate-800 flex flex-col items-center justify-center">
+        <div class="font-arcade text-[9px] text-pink-400 mb-1">LIVES</div>
+        <div id="hudLives" class="flex items-center justify-center gap-1.5 h-5"></div>
+      </div>
+    </div>
+
+    <!-- REVERSAL TIMER / STATUS BAR -->
+    <div class="flex flex-col gap-1">
+      <div class="flex items-center justify-between text-[10px] sm:text-xs font-arcade">
+        <span id="reversalLabel" class="text-cyan-300">NEXT REVERSAL IN: 18.0s</span>
+        <span id="levelLabel" class="text-slate-400">LVL 1</span>
+      </div>
+      <div class="w-full h-2.5 bg-slate-900 rounded-full overflow-hidden border border-slate-700">
+        <div id="reversalBar" class="h-full bg-gradient-to-r from-cyan-500 to-blue-500 transition-all duration-100" style="width: 100%;"></div>
+      </div>
+    </div>
+  </section>
+
+  <!-- GAME CANVAS CONTAINER -->
+  <main class="w-full max-w-[630px] flex flex-col items-center">
+    <div id="cabinetWrapper" class="arcade-cabinet w-full rounded-2xl overflow-hidden relative">
+      <canvas id="gameCanvas"></canvas>
+
+      <!-- START / PAUSE / GAME OVER / VICTORY OVERLAY -->
+      <div id="gameOverlay" class="absolute inset-0 bg-black/80 backdrop-blur-[2px] flex flex-col items-center justify-center p-5 text-center z-20">
+        <div id="overlayBadge" class="font-arcade text-[10px] sm:text-xs px-3 py-1 rounded-full bg-blue-900/80 border border-cyan-400 text-cyan-300 mb-3">
+          2026 MLB EDITION
+        </div>
+        <h2 id="overlayTitle" class="font-arcade text-2xl sm:text-4xl text-yellow-400 mb-3 drop-shadow-[0_0_16px_rgba(250,204,21,0.8)]">
+          MLB-MAN
+        </h2>
+        <p id="overlayDesc" class="text-xs sm:text-sm text-slate-200 max-w-md mb-5 leading-relaxed">
+          Chomp all <strong class="text-yellow-300">30 MLB Team Logos</strong> for points based on their 2026 Forbes market value.
+          Watch out—every 18 seconds, uneaten logos <strong class="text-red-400">COME ALIVE</strong> and hunt you down!
+        </p>
+        <div class="flex flex-wrap items-center justify-center gap-3">
+          <button id="btnStartGame" class="font-arcade text-xs sm:text-sm bg-yellow-400 hover:bg-yellow-300 text-black px-6 py-3.5 rounded-xl shadow-[0_4px_0_#a16207,0_0_20px_rgba(250,204,21,0.6)] active:translate-y-1 transition cursor-pointer">
+            PRESS START
+          </button>
+        </div>
+        <p class="text-[11px] text-slate-400 mt-4">
+          Controls: Arrow Keys / WASD • Space to Pause • Swipe or D-Pad on Mobile
+        </p>
+      </div>
+    </div>
+
+    <!-- MOBILE / TOUCH D-PAD CONTROLS -->
+    <div class="mt-4 grid grid-cols-3 gap-2 w-44 sm:w-48 select-none md:hidden" aria-label="Directional Pad">
+      <div></div>
+      <button id="dpadUp" class="dpad-btn h-12 rounded-xl flex items-center justify-center text-white text-xl font-bold">▲</button>
+      <div></div>
+      <button id="dpadLeft" class="dpad-btn h-12 rounded-xl flex items-center justify-center text-white text-xl font-bold">◀</button>
+      <button id="dpadDown" class="dpad-btn h-12 rounded-xl flex items-center justify-center text-white text-xl font-bold">▼</button>
+      <button id="dpadRight" class="dpad-btn h-12 rounded-xl flex items-center justify-center text-white text-xl font-bold">▶</button>
+    </div>
+  </main>
+
+  <!-- CONSUMED OWNERS ROSTER SECTION -->
+  <section class="w-full max-w-3xl mt-6 mb-10 bg-slate-950/90 border-2 border-blue-900/80 rounded-2xl p-4 sm:p-5 shadow-[0_0_25px_rgba(30,58,138,0.25)]">
+    <div class="flex flex-wrap items-center justify-between gap-2 pb-3 mb-4 border-b border-slate-800">
+      <div>
+        <h2 class="font-arcade text-sm sm:text-base text-yellow-400 flex items-center gap-2">
+          <span>🏆</span> CONSUMED OWNERS
+        </h2>
+        <p class="text-xs text-slate-400 mt-1">
+          Each MLB team logo you eat adds its owner to your trophy roster.
+        </p>
+      </div>
+      <div class="flex items-center gap-3 bg-black/70 border border-slate-800 rounded-xl px-3.5 py-2">
+        <div class="text-right">
+          <div class="text-[10px] uppercase tracking-wider text-slate-400 font-bold">Consumed</div>
+          <div id="consumedCount" class="font-arcade text-xs sm:text-sm text-cyan-300">0 / 30</div>
+        </div>
+        <div class="h-7 w-px bg-slate-800"></div>
+        <div class="text-right">
+          <div class="text-[10px] uppercase tracking-wider text-slate-400 font-bold">Total Value</div>
+          <div id="consumedValue" class="font-arcade text-xs sm:text-sm text-emerald-400">$0.00B</div>
+        </div>
+      </div>
+    </div>
+
+    <!-- Empty State -->
+    <div id="ownersEmptyState" class="text-center py-8 text-slate-500 text-sm border border-dashed border-slate-800 rounded-xl">
+      No MLB owners consumed yet. Start chomping team logos in the maze!
+    </div>
+
+    <!-- Consumed Owners Grid -->
+    <div id="consumedOwnersList" class="grid grid-cols-1 sm:grid-cols-2 gap-2.5"></div>
+  </section>
+
+  <!-- ALL 30 TEAMS & VALUES MODAL -->
+  <div id="teamsModal" class="fixed inset-0 bg-black/85 backdrop-blur-sm z-50 hidden items-center justify-center p-3 sm:p-6">
+    <div class="bg-slate-950 border-2 border-blue-700 rounded-2xl w-full max-w-3xl max-h-[85vh] flex flex-col shadow-[0_0_40px_rgba(37,99,235,0.5)]">
+      <div class="flex items-center justify-between p-4 border-b border-slate-800">
+        <div>
+          <h3 class="font-arcade text-sm sm:text-base text-yellow-400">2026 MLB FRANCHISE VALUES</h3>
+          <p class="text-xs text-slate-400 mt-1">Points awarded = Market Value ($B) × 1,000</p>
+        </div>
+        <button id="btnCloseModal" class="arcade-btn text-xs font-bold text-white px-3 py-2 rounded-lg cursor-pointer">
+          ✕ Close
+        </button>
+      </div>
+      <div id="allTeamsGrid" class="p-4 overflow-y-auto grid grid-cols-1 sm:grid-cols-2 gap-2.5"></div>
+    </div>
+  </div>
+
+  <script>
+    /*************************************************************************
+     * 1. EXACT 2026 MLB TEAM DATA (ALL 30 FRANCHISES)
+     *************************************************************************/
+    const MLB_TEAMS = [
+      { abbr: 'NYY', name: 'New York Yankees', espn: 'nyy', value: 8.50, points: 8500, owner: 'Hal Steinbrenner', primary: '#0C2340', secondary: '#FFFFFF' },
+      { abbr: 'LAD', name: 'Los Angeles Dodgers', espn: 'lad', value: 7.80, points: 7800, owner: 'Mark Walter', primary: '#005A9C', secondary: '#FFFFFF' },
+      { abbr: 'BOS', name: 'Boston Red Sox', espn: 'bos', value: 5.25, points: 5250, owner: 'John W. Henry', primary: '#BD3039', secondary: '#0C2340' },
+      { abbr: 'CHC', name: 'Chicago Cubs', espn: 'chc', value: 5.00, points: 5000, owner: 'Thomas S. Ricketts', primary: '#0E3386', secondary: '#CC3433' },
+      { abbr: 'SF',  name: 'San Francisco Giants', espn: 'sf', value: 4.05, points: 4050, owner: 'Charlie Johnson', primary: '#FD5A1E', secondary: '#27251F' },
+      { abbr: 'NYM', name: 'New York Mets', espn: 'nym', value: 3.50, points: 3500, owner: 'Steve Cohen', primary: '#002D72', secondary: '#FF5910' },
+      { abbr: 'PHI', name: 'Philadelphia Phillies', espn: 'phi', value: 3.40, points: 3400, owner: 'John Middleton', primary: '#E81828', secondary: '#002D72' },
+      { abbr: 'ATL', name: 'Atlanta Braves', espn: 'atl', value: 3.35, points: 3350, owner: 'Atlanta Braves Holdings Inc.', primary: '#CE1141', secondary: '#13274F' },
+      { abbr: 'HOU', name: 'Houston Astros', espn: 'hou', value: 3.20, points: 3200, owner: 'Jim Crane', primary: '#002D62', secondary: '#EB6E1F' },
+      { abbr: 'SD',  name: 'San Diego Padres', espn: 'sd', value: 3.10, points: 3100, owner: 'José E. Feliciano & Kwanza Jones', primary: '#2F241D', secondary: '#FFC425' },
+      { abbr: 'LAA', name: 'Los Angeles Angels', espn: 'laa', value: 2.80, points: 2800, owner: 'Arte Moreno', primary: '#BA0021', secondary: '#003263' },
+      { abbr: 'STL', name: 'St. Louis Cardinals', espn: 'stl', value: 2.75, points: 2750, owner: 'William DeWitt Jr.', primary: '#C41E3A', secondary: '#0C2340' },
+      { abbr: 'TEX', name: 'Texas Rangers', espn: 'tex', value: 2.70, points: 2700, owner: 'Ray Davis', primary: '#003278', secondary: '#C0111F' },
+      { abbr: 'TOR', name: 'Toronto Blue Jays', espn: 'tor', value: 2.50, points: 2500, owner: 'Rogers Communications', primary: '#134A8E', secondary: '#E8291C' },
+      { abbr: 'SEA', name: 'Seattle Mariners', espn: 'sea', value: 2.35, points: 2350, owner: 'John W. Stanton', primary: '#0C2C56', secondary: '#005C5C' },
+      { abbr: 'CWS', name: 'Chicago White Sox', espn: 'chw', value: 2.20, points: 2200, owner: 'Jerry Reinsdorf', primary: '#27251F', secondary: '#C4CED4' },
+      { abbr: 'WSH', name: 'Washington Nationals', espn: 'wsh', value: 2.15, points: 2150, owner: 'Lerner Enterprises (Mark Lerner)', primary: '#AB0003', secondary: '#14225A' },
+      { abbr: 'BAL', name: 'Baltimore Orioles', espn: 'bal', value: 2.00, points: 2000, owner: 'David Rubenstein', primary: '#DF4601', secondary: '#000000' },
+      { abbr: 'MIL', name: 'Milwaukee Brewers', espn: 'mil', value: 1.90, points: 1900, owner: 'Mark Attanasio', primary: '#12284B', secondary: '#FFC52F' },
+      { abbr: 'DET', name: 'Detroit Tigers', espn: 'det', value: 1.80, points: 1800, owner: 'Christopher Ilitch', primary: '#0C2340', secondary: '#FA4616' },
+      { abbr: 'MIN', name: 'Minnesota Twins', espn: 'min', value: 1.75, points: 1750, owner: 'Jim Pohlad', primary: '#002B5C', secondary: '#D31145' },
+      { abbr: 'ARI', name: 'Arizona Diamondbacks', espn: 'ari', value: 1.75, points: 1750, owner: 'Ken Kendrick', primary: '#A71930', secondary: '#E3D4AD' },
+      { abbr: 'TB',  name: 'Tampa Bay Rays', espn: 'tb', value: 1.70, points: 1700, owner: 'Patrick Zalupski', primary: '#092C5C', secondary: '#8FBCE6' },
+      { abbr: 'COL', name: 'Colorado Rockies', espn: 'col', value: 1.68, points: 1680, owner: 'Charlie Monfort', primary: '#33006F', secondary: '#C4CED4' },
+      { abbr: 'CLE', name: 'Cleveland Guardians', espn: 'cle', value: 1.65, points: 1650, owner: 'Paul Dolan', primary: '#00385D', secondary: '#E50022' },
+      { abbr: 'PIT', name: 'Pittsburgh Pirates', espn: 'pit', value: 1.62, points: 1620, owner: 'Robert Nutting', primary: '#27251F', secondary: '#FDB827' },
+      { abbr: 'KC',  name: 'Kansas City Royals', espn: 'kc', value: 1.60, points: 1600, owner: 'John Sherman', primary: '#004687', secondary: '#BD9B60' },
+      { abbr: 'CIN', name: 'Cincinnati Reds', espn: 'cin', value: 1.60, points: 1600, owner: 'Bob & Phil Castellini', primary: '#C6011F', secondary: '#000000' },
+      { abbr: 'ATH', name: 'Athletics', espn: 'oak', value: 1.55, points: 1550, owner: 'John J. Fisher', primary: '#003831', secondary: '#EFB21E' },
+      { abbr: 'MIA', name: 'Miami Marlins', espn: 'mia', value: 1.50, points: 1500, owner: 'Bruce Sherman', primary: '#00A3E0', secondary: '#EF3340' }
+    ];
+
+    // Preload ESPN CDN images with graceful Canvas fallback
+    const logoImages = {};
+    MLB_TEAMS.forEach(team => {
+      const img = new Image();
+      img.src = `https://a.espncdn.com/i/teamlogos/mlb/500/${team.espn}.png`;
+      logoImages[team.abbr] = img;
+    });
+
+    /*************************************************************************
+     * 2. SYNTHESIZED RETRO ARCADE WEB AUDIO ENGINE
+     *************************************************************************/
+    class SoundEngine {
+      constructor() {
+        this.ctx = null;
+        this.muted = false;
+        this.chompToggle = false;
+      }
+
+      init() {
+        if (!this.ctx) {
+          const AudioCtx = window.AudioContext || window.webkitAudioContext;
+          if (AudioCtx) this.ctx = new AudioCtx();
+        }
+        if (this.ctx && this.ctx.state === 'suspended') {
+          this.ctx.resume().catch(() => {});
+        }
+      }
+
+      playTone(freq, duration, type = 'square', volume = 0.08, slideTo = null) {
+        if (this.muted || !this.ctx) return;
+        try {
+          const now = this.ctx.currentTime;
+          const osc = this.ctx.createOscillator();
+          const gain = this.ctx.createGain();
+          osc.type = type;
+          osc.frequency.setValueAtTime(freq, now);
+          if (slideTo) {
+            osc.frequency.exponentialRampToValueAtTime(slideTo, now + duration);
+          }
+          gain.gain.setValueAtTime(volume, now);
+          gain.gain.exponentialRampToValueAtTime(0.001, now + duration);
+          osc.connect(gain);
+          gain.connect(this.ctx.destination);
+          osc.start(now);
+          osc.stop(now + duration);
+        } catch (e) {}
+      }
+
+      chomp() {
+        this.chompToggle = !this.chompToggle;
+        this.playTone(this.chompToggle ? 260 : 340, 0.065, 'triangle', 0.07, this.chompToggle ? 360 : 240);
+      }
+
+      eatLogo() {
+        if (this.muted || !this.ctx) return;
+        const notes = [523.25, 659.25, 783.99, 1046.5];
+        notes.forEach((n, idx) => {
+          setTimeout(() => this.playTone(n, 0.09, 'square', 0.08), idx * 45);
+        });
+      }
+
+      eatGhost() {
+        this.playTone(300, 0.22, 'sawtooth', 0.1, 1100);
+      }
+
+      warningBeep() {
+        this.playTone(880, 0.12, 'square', 0.09, 660);
+      }
+
+      reversalPulse() {
+        this.playTone(130, 0.14, 'sawtooth', 0.09, 90);
+      }
+
+      death() {
+        if (this.muted || !this.ctx) return;
+        const steps = [520, 460, 400, 340, 280, 220, 150, 95];
+        steps.forEach((f, idx) => {
+          setTimeout(() => this.playTone(f, 0.11, 'sawtooth', 0.09, f * 0.8), idx * 85);
+        });
+      }
+
+      victory() {
+        if (this.muted || !this.ctx) return;
+        const melody = [523, 659, 784, 1046, 784, 1046, 1318];
+        melody.forEach((f, idx) => {
+          setTimeout(() => this.playTone(f, 0.14, 'square', 0.09), idx * 100);
+        });
+      }
+    }
+
+    const sfx = new SoundEngine();
+
+    /*************************************************************************
+     * 3. MAZE DEFINITION (21 x 21 CLASSIC SYMMETRIC PAC-MAN GRID)
+     * 1 = Wall | 0 = Pellet Corridor | 2 = Empty Corridor
+     * 3 = Ghost House | 4 = Ghost House Door
+     *************************************************************************/
+    const MAZE_TEMPLATE = [
+      [1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1],
+      [1,0,0,0,0,0,0,0,0,0,1,0,0,0,0,0,0,0,0,0,1],
+      [1,0,1,1,1,0,1,1,1,0,1,0,1,1,1,0,1,1,1,0,1],
+      [1,0,1,1,1,0,1,1,1,0,1,0,1,1,1,0,1,1,1,0,1],
+      [1,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,1],
+      [1,0,1,1,1,0,1,0,1,1,1,1,1,0,1,0,1,1,1,0,1],
+      [1,0,0,0,0,0,1,0,0,0,1,0,0,0,1,0,0,0,0,0,1],
+      [1,1,1,1,1,0,1,1,1,2,1,2,1,1,1,0,1,1,1,1,1],
+      [1,1,1,1,1,0,1,2,2,2,4,2,2,2,1,0,1,1,1,1,1],
+      [2,2,2,2,2,0,2,2,1,3,3,3,1,2,2,0,2,2,2,2,2],
+      [1,1,1,1,1,0,1,2,1,3,3,3,1,2,1,0,1,1,1,1,1],
+      [1,1,1,1,1,0,1,2,1,1,1,1,1,2,1,0,1,1,1,1,1],
+      [1,0,0,0,0,0,0,0,0,0,1,0,0,0,0,0,0,0,0,0,1],
+      [1,0,1,1,1,0,1,1,1,0,1,0,1,1,1,0,1,1,1,0,1],
+      [1,0,0,0,1,0,0,0,0,0,2,0,0,0,0,0,1,0,0,0,1],
+      [1,1,1,0,1,0,1,0,1,1,1,1,1,0,1,0,1,0,1,1,1],
+      [1,0,0,0,0,0,1,0,0,0,1,0,0,0,1,0,0,0,0,0,1],
+      [1,0,1,1,1,1,1,1,1,0,1,0,1,1,1,1,1,1,1,0,1],
+      [1,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,1],
+      [1,0,1,1,1,0,1,1,1,0,1,0,1,1,1,0,1,1,1,0,1],
+      [1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1]
+    ];
+
+    const ROWS = MAZE_TEMPLATE.length;
+    const COLS = MAZE_TEMPLATE[0].length;
+    const WARP_ROW = 9;
+    const PACMAN_SPAWN = { x: 10, y: 14 };
+
+    // 30 well-distributed corridor coordinates for the 30 MLB Team Logos
+    const LOGO_SPAWN_SPOTS = [
+      [1,1], [5,1], [9,1], [11,1], [15,1], [19,1],
+      [1,4], [5,4], [10,4], [15,4], [19,4],
+      [3,6], [8,6], [12,6], [17,6],
+      [5,9], [15,9],
+      [1,12], [5,12], [9,12], [11,12], [15,12], [19,12],
+      [1,14], [19,14],
+      [3,16], [17,16],
+      [1,18], [10,18], [19,18]
+    ];
+
+    const DIRS = {
+      UP:    { x: 0, y: -1 },
+      DOWN:  { x: 0, y: 1 },
+      LEFT:  { x: -1, y: 0 },
+      RIGHT: { x: 1, y: 0 },
+      NONE:  { x: 0, y: 0 }
+    };
+
+    /*************************************************************************
+     * 4. GAME STATE & DOM REFERENCES
+     *************************************************************************/
+    const canvas = document.getElementById('gameCanvas');
+    const ctx = canvas.getContext('2d');
+    const cabinetWrapper = document.getElementById('cabinetWrapper');
+
+    const hudScore = document.getElementById('hudScore');
+    const hudHighScore = document.getElementById('hudHighScore');
+    const hudTeams = document.getElementById('hudTeams');
+    const hudLives = document.getElementById('hudLives');
+    const reversalLabel = document.getElementById('reversalLabel');
+    const reversalBar = document.getElementById('reversalBar');
+    const levelLabel = document.getElementById('levelLabel');
+
+    const gameOverlay = document.getElementById('gameOverlay');
+    const overlayBadge = document.getElementById('overlayBadge');
+    const overlayTitle = document.getElementById('overlayTitle');
+    const overlayDesc = document.getElementById('overlayDesc');
+    const btnStartGame = document.getElementById('btnStartGame');
+
+    const consumedCountEl = document.getElementById('consumedCount');
+    const consumedValueEl = document.getElementById('consumedValue');
+    const consumedOwnersList = document.getElementById('consumedOwnersList');
+    const ownersEmptyState = document.getElementById('ownersEmptyState');
+
+    const teamsModal = document.getElementById('teamsModal');
+    const allTeamsGrid = document.getElementById('allTeamsGrid');
+
+    let tileSize = 28;
+    let gameState = 'START'; // START, PLAYING, PAUSED, DYING, VICTORY, GAMEOVER
+    let score = 0;
+    let highScore = parseInt(localStorage.getItem('mlbman_highscore') || '0', 10);
+    let lives = 3;
+    let level = 1;
+    let grid = [];
+    let consumedTeams = [];
+    let floatingPopups = [];
+
+    // Reversal cycle constants
+    const NORMAL_DURATION = 18.0;
+    const WARNING_DURATION = 2.0;
+    const REVERSAL_DURATION = 6.0;
+    let reversalPhase = 'NORMAL'; // NORMAL, WARNING, REVERSAL
+    let phaseTimer = NORMAL_DURATION;
+    let warningBeepTimer = 0;
+    let reversalPulseTimer = 0;
+
+    // Frightened ghost state
+    let frightenedTimer = 0;
+    let ghostEatCombo = 0;
+
+    // Death animation timer
+    let deathTimer = 0;
+
+    // Entities
+    let pacman = null;
+    let ghosts = [];
+    let teamPills = [];
+
+    /*************************************************************************
+     * 5. HELPER FUNCTIONS
+     *************************************************************************/
+    function isWall(col, row, allowDoor = false) {
+      if (row === WARP_ROW && (col < 0 || col >= COLS)) return false;
+      if (row < 0 || row >= ROWS || col < 0 || col >= COLS) return true;
+      const cell = grid[row][col];
+      if (cell === 1) return true;
+      if (cell === 4 && !allowDoor) return true;
+      if (cell === 3 && !allowDoor) return true;
+      return false;
+    }
+
+    function shuffleArray(arr) {
+      const copy = [...arr];
+      for (let i = copy.length - 1; i > 0; i--) {
+        const j = Math.floor(Math.random() * (i + 1));
+        [copy[i], copy[j]] = [copy[j], copy[i]];
+      }
+      return copy;
+    }
+
+    function addPopup(x, y, text, color = '#facc15', subtext = '') {
+      floatingPopups.push({
+        x, y, text, subtext, color,
+        life: 1.5,
+        maxLife: 1.5
+      });
+    }
+
+    function updateHUD() {
+      hudScore.textContent = score.toLocaleString();
+      if (score > highScore) {
+        highScore = score;
+        localStorage.setItem('mlbman_highscore', String(highScore));
+      }
+      hudHighScore.textContent = highScore.toLocaleString();
+      hudTeams.textContent = `${consumedTeams.length} / 30`;
+      levelLabel.textContent = `LVL ${level}`;
+
+      // Render Lives as mini Pac-Man icons
+      hudLives.innerHTML = '';
+      for (let i = 0; i < lives; i++) {
+        const svg = document.createElementNS('http://www.w3.org/2000/svg', 'svg');
+        svg.setAttribute('viewBox', '0 0 24 24');
+        svg.setAttribute('class', 'w-4 h-4 sm:w-5 sm:h-5');
+        svg.innerHTML = '<path d="M12,12 L22,6 A11,11 0 1,0 22,18 Z" fill="#facc15"/>';
+        hudLives.appendChild(svg);
+      }
+    }
+
+    function updateReversalHUD() {
+      cabinetWrapper.classList.remove('warning-state', 'reversal-state');
+      if (reversalPhase === 'NORMAL') {
+        const pct = Math.max(0, (phaseTimer / NORMAL_DURATION) * 100);
+        reversalLabel.textContent = `NEXT REVERSAL IN: ${phaseTimer.toFixed(1)}s`;
+        reversalLabel.className = 'text-cyan-300';
+        reversalBar.className = 'h-full bg-gradient-to-r from-cyan-500 to-blue-500 transition-all duration-100';
+        reversalBar.style.width = `${pct}%`;
+      } else if (reversalPhase === 'WARNING') {
+        cabinetWrapper.classList.add('warning-state');
+        const pct = Math.max(0, (phaseTimer / WARNING_DURATION) * 100);
+        reversalLabel.textContent = `⚠ WARNING: LOGOS WAKING UP! (${phaseTimer.toFixed(1)}s)`;
+        reversalLabel.className = 'text-amber-300 animate-pulse';
+        reversalBar.className = 'h-full bg-gradient-to-r from-amber-400 to-yellow-300';
+        reversalBar.style.width = `${pct}%`;
+      } else {
+        cabinetWrapper.classList.add('reversal-state');
+        const pct = Math.max(0, (phaseTimer / REVERSAL_DURATION) * 100);
+        reversalLabel.textContent = `🔥 REVERSAL! RUN FROM THE LOGOS! (${phaseTimer.toFixed(1)}s)`;
+        reversalLabel.className = 'text-red-400 animate-pulse';
+        reversalBar.className = 'h-full bg-gradient-to-r from-red-600 via-orange-500 to-yellow-400';
+        reversalBar.style.width = `${pct}%`;
+      }
+    }
+
+    /*************************************************************************
+     * 6. CONSUMED OWNERS ROSTER & MODAL UI
+     *************************************************************************/
+    function resetConsumedUI() {
+      consumedTeams = [];
+      consumedOwnersList.innerHTML = '';
+      ownersEmptyState.classList.remove('hidden');
+      consumedCountEl.textContent = '0 / 30';
+      consumedValueEl.textContent = '$0.00B';
+    }
+
+    function addConsumedOwnerCard(team) {
+      consumedTeams.push(team);
+      ownersEmptyState.classList.add('hidden');
+
+      const totalVal = consumedTeams.reduce((sum, t) => sum + t.value, 0);
+      consumedCountEl.textContent = `${consumedTeams.length} / 30`;
+      consumedValueEl.textContent = `$${totalVal.toFixed(2)}B`;
+
+      const card = document.createElement('div');
+      card.className = 'owner-card-enter flex items-center justify-between gap-3 bg-slate-900/90 border border-slate-700/80 rounded-xl p-2.5 hover:border-blue-500/70 transition';
+      card.innerHTML = `
+        <div class="flex items-center gap-3 min-w-0">
+          <div class="w-10 h-10 rounded-full flex items-center justify-center shrink-0 border-2 overflow-hidden shadow-md"
+               style="background:${team.primary}; border-color:${team.secondary};">
+            <img src="https://a.espncdn.com/i/teamlogos/mlb/500/${team.espn}.png"
+                 alt="${team.abbr}"
+                 class="w-7 h-7 object-contain"
+                 onerror="this.style.display='none'; this.nextElementSibling.style.display='block';" />
+            <span class="hidden font-extrabold text-[11px] tracking-tight" style="color:${team.secondary};">${team.abbr}</span>
+          </div>
+          <div class="min-w-0">
+            <div class="text-sm font-extrabold text-yellow-300 truncate">${team.owner}</div>
+            <div class="text-xs text-slate-300 truncate">${team.name}</div>
+          </div>
+        </div>
+        <div class="text-right shrink-0">
+          <div class="font-arcade text-[10px] text-emerald-400">+$${team.value.toFixed(2)}B</div>
+          <div class="text-[11px] font-bold text-cyan-300">+${team.points.toLocaleString()} PTS</div>
+        </div>
+      `;
+      consumedOwnersList.prepend(card);
+    }
+
+    function populateAllTeamsModal() {
+      allTeamsGrid.innerHTML = '';
+      MLB_TEAMS.forEach((team, idx) => {
+        const isEaten = consumedTeams.some(t => t.abbr === team.abbr);
+        const row = document.createElement('div');
+        row.className = `flex items-center justify-between gap-2.5 p-2.5 rounded-xl border ${isEaten ? 'bg-emerald-950/40 border-emerald-700/60' : 'bg-slate-900/80 border-slate-800'}`;
+        row.innerHTML = `
+          <div class="flex items-center gap-2.5 min-w-0">
+            <span class="font-arcade text-[9px] text-slate-500 w-5">#${idx + 1}</span>
+            <div class="w-9 h-9 rounded-full flex items-center justify-center shrink-0 border-2 overflow-hidden"
+                 style="background:${team.primary}; border-color:${team.secondary};">
+              <img src="https://a.espncdn.com/i/teamlogos/mlb/500/${team.espn}.png"
+                   alt="${team.abbr}" class="w-6 h-6 object-contain"
+                   onerror="this.style.display='none'; this.nextElementSibling.style.display='block';" />
+              <span class="hidden font-extrabold text-[10px]" style="color:${team.secondary};">${team.abbr}</span>
+            </div>
+            <div class="min-w-0">
+              <div class="text-xs font-bold text-white truncate">${team.name} ${isEaten ? '✅' : ''}</div>
+              <div class="text-[11px] text-yellow-300/90 truncate">${team.owner}</div>
+            </div>
+          </div>
+          <div class="text-right shrink-0">
+            <div class="text-xs font-extrabold text-emerald-400">$${team.value.toFixed(2)}B</div>
+            <div class="text-[10px] text-cyan-300">${team.points.toLocaleString()} pts</div>
+          </div>
+        `;
+        allTeamsGrid.appendChild(row);
+      });
+    }
+
+    /*************************************************************************
+     * 7. ENTITY INITIALIZATION
+     *************************************************************************/
+    function resetPositions() {
+      pacman = {
+        x: PACMAN_SPAWN.x,
+        y: PACMAN_SPAWN.y,
+        dir: DIRS.NONE,
+        nextDir: DIRS.LEFT,
+        speed: 5.4 + Math.min(level - 1, 4) * 0.35,
+        mouthPhase: 0,
+        facingAngle: Math.PI
+      };
+
+      const ghostConfigs = [
+        { name: 'Blinky', color: '#ef4444', x: 10, y: 8,  exitDelay: 0.2, scatter: { x: 19, y: 1 } },
+        { name: 'Pinky',  color: '#f472b6', x: 9,  y: 9,  exitDelay: 2.5, scatter: { x: 1, y: 1 } },
+        { name: 'Inky',   color: '#22d3ee', x: 10, y: 9,  exitDelay: 5.0, scatter: { x: 19, y: 19 } },
+        { name: 'Clyde',  color: '#fb923c', x: 11, y: 9,  exitDelay: 7.5, scatter: { x: 1, y: 19 } }
+      ];
+
+      ghosts = ghostConfigs.map(cfg => ({
+        ...cfg,
+        dir: DIRS.UP,
+        speed: 4.0 + Math.min(level - 1, 4) * 0.3,
+        inHouse: cfg.y >= 9,
+        eaten: false
+      }));
+    }
+
+    function initLevel(keepScore = false) {
+      if (!keepScore) {
+        score = 0;
+        lives = 3;
+        level = 1;
+      }
+      resetConsumedUI();
+      floatingPopups = [];
+      frightenedTimer = 0;
+      ghostEatCombo = 0;
+      reversalPhase = 'NORMAL';
+      phaseTimer = NORMAL_DURATION;
+
+      // Clone maze
+      grid = MAZE_TEMPLATE.map(row => [...row]);
+
+      // Place all 30 MLB Team Logos randomly across the 30 designated spots
+      const shuffledTeams = shuffleArray(MLB_TEAMS);
+      teamPills = LOGO_SPAWN_SPOTS.map((spot, idx) => {
+        const [col, row] = spot;
+        grid[row][col] = 2; // Remove small dot underneath logo
+        return {
+          team: shuffledTeams[idx],
+          x: col,
+          y: row,
+          eaten: false,
+          dir: DIRS.LEFT,
+          speed: 3.3 + Math.min(level - 1, 4) * 0.25,
+          pulseOffset: Math.random() * Math.PI * 2
+        };
+      });
+
+      resetPositions();
+      updateHUD();
+      updateReversalHUD();
+    }
+
+    /*************************************************************************
+     * 8. MOVEMENT & AI LOGIC
+     *************************************************************************/
+    function handleWrap(entity) {
+      if (Math.round(entity.y) === WARP_ROW) {
+        if (entity.x < -0.45) entity.x = COLS - 0.55;
+        else if (entity.x > COLS - 0.55) entity.x = -0.45;
+      }
+    }
+
+    function updatePacman(dt) {
+      const speed = pacman.speed * dt;
+      const cx = Math.round(pacman.x);
+      const cy = Math.round(pacman.y);
+      const distToCenter = Math.hypot(pacman.x - cx, pacman.y - cy);
+
+      // Immediate 180-degree reversal allowed anytime
+      if (pacman.nextDir.x === -pacman.dir.x && pacman.nextDir.y === -pacman.dir.y && (pacman.nextDir.x !== 0 || pacman.nextDir.y !== 0)) {
+        pacman.dir = pacman.nextDir;
+      }
+
+      // Snap & turn at tile center
+      if (distToCenter <= speed + 0.08) {
+        if (pacman.nextDir !== DIRS.NONE && !isWall(cx + pacman.nextDir.x, cy + pacman.nextDir.y, false)) {
+          if (pacman.nextDir !== pacman.dir) {
+            pacman.x = cx;
+            pacman.y = cy;
+            pacman.dir = pacman.nextDir;
+          }
+        }
+        // Stop if hitting a wall
+        if (isWall(cx + pacman.dir.x, cy + pacman.dir.y, false)) {
+          pacman.x = cx;
+          pacman.y = cy;
+          pacman.dir = DIRS.NONE;
+        }
+      }
+
+      if (pacman.dir !== DIRS.NONE) {
+        pacman.x += pacman.dir.x * speed;
+        pacman.y += pacman.dir.y * speed;
+        pacman.mouthPhase += dt * 15;
+        if (pacman.dir === DIRS.RIGHT) pacman.facingAngle = 0;
+        else if (pacman.dir === DIRS.DOWN) pacman.facingAngle = Math.PI / 2;
+        else if (pacman.dir === DIRS.LEFT) pacman.facingAngle = Math.PI;
+        else if (pacman.dir === DIRS.UP) pacman.facingAngle = -Math.PI / 2;
+      }
+
+      handleWrap(pacman);
+
+      // Eat small pellet
+      const pc = Math.round(pacman.x);
+      const pr = Math.round(pacman.y);
+      if (pr >= 0 && pr < ROWS && pc >= 0 && pc < COLS && grid[pr][pc] === 0) {
+        grid[pr][pc] = 2;
+        score += 10;
+        sfx.chomp();
+        updateHUD();
+      }
+    }
+
+    function chooseBestDirection(entity, targetX, targetY, allowDoor, flee = false) {
+      const cx = Math.round(entity.x);
+      const cy = Math.round(entity.y);
+      const options = [DIRS.UP, DIRS.DOWN, DIRS.LEFT, DIRS.RIGHT].filter(d => {
+        if (d.x === -entity.dir.x && d.y === -entity.dir.y) return false;
+        return !isWall(cx + d.x, cy + d.y, allowDoor);
+      });
+
+      if (options.length === 0) {
+        // Dead-end fallback: allow reverse
+        const rev = { x: -entity.dir.x, y: -entity.dir.y };
+        if (!isWall(cx + rev.x, cy + rev.y, allowDoor)) return rev;
+        return DIRS.NONE;
+      }
+
+      if (flee) {
+        // Frightened random/away movement
+        return options[Math.floor(Math.random() * options.length)];
+      }
+
+      let best = options[0];
+      let bestDist = Infinity;
+      for (const d of options) {
+        const nx = cx + d.x;
+        const ny = cy + d.y;
+        const dist = (nx - targetX) ** 2 + (ny - targetY) ** 2;
+        if (dist < bestDist) {
+          bestDist = dist;
+          best = d;
+        }
+      }
+      return best;
+    }
+
+    function updateGhosts(dt) {
+      for (const g of ghosts) {
+        if (g.exitDelay > 0) {
+          g.exitDelay -= dt;
+          continue;
+        }
+
+        // Exit ghost house smoothly
+        if (g.inHouse) {
+          const targetX = 10, targetY = 7;
+          const dx = targetX - g.x;
+          const dy = targetY - g.y;
+          const step = g.speed * dt;
+          if (Math.abs(dx) > 0.08) {
+            g.x += Math.sign(dx) * Math.min(step, Math.abs(dx));
+          } else {
+            g.x = targetX;
+            g.y += Math.sign(dy) * Math.min(step, Math.abs(dy));
+            if (Math.abs(g.y - targetY) <= 0.08) {
+              g.y = targetY;
+              g.inHouse = false;
+              g.dir = Math.random() < 0.5 ? DIRS.LEFT : DIRS.RIGHT;
+            }
+          }
+          continue;
+        }
+
+        const isFrightened = frightenedTimer > 0 && !g.eaten;
+        const moveSpeed = (isFrightened ? g.speed * 0.62 : g.speed) * dt;
+        const cx = Math.round(g.x);
+        const cy = Math.round(g.y);
+        const distToCenter = Math.hypot(g.x - cx, g.y - cy);
+
+        if (distToCenter <= moveSpeed + 0.06) {
+          // Determine target
+          let tx = pacman.x;
+          let ty = pacman.y;
+          if (g.name === 'Pinky') {
+            tx += pacman.dir.x * 3;
+            ty += pacman.dir.y * 3;
+          } else if (g.name === 'Clyde' && Math.hypot(g.x - pacman.x, g.y - pacman.y) < 5) {
+            tx = g.scatter.x;
+            ty = g.scatter.y;
+          }
+
+          const nextD = chooseBestDirection(g, tx, ty, false, isFrightened);
+          if (nextD !== g.dir) {
+            g.x = cx;
+            g.y = cy;
+            g.dir = nextD;
+          }
+        }
+
+        g.x += g.dir.x * moveSpeed;
+        g.y += g.dir.y * moveSpeed;
+        handleWrap(g);
+
+        // Collision with Pac-Man
+        if (Math.hypot(g.x - pacman.x, g.y - pacman.y) < 0.68) {
+          if (isFrightened) {
+            ghostEatCombo = Math.min(ghostEatCombo + 1, 4);
+            const pts = 100 * Math.pow(2, ghostEatCombo);
+            score += pts;
+            sfx.eatGhost();
+            addPopup(g.x, g.y, `+${pts}`, '#22d3ee', `${g.name.toUpperCase()}!`);
+            // Respawn ghost in house
+            g.x = 10;
+            g.y = 9;
+            g.inHouse = true;
+            g.exitDelay = 2.0;
+            updateHUD();
+          } else {
+            triggerPacmanDeath();
+            return;
+          }
+        }
+      }
+    }
+
+    function updateTeamPills(dt) {
+      const isReversal = reversalPhase === 'REVERSAL';
+
+      for (const pill of teamPills) {
+        if (pill.eaten) continue;
+
+        if (isReversal) {
+          // Logos come alive and chase Pac-Man!
+          const moveSpeed = pill.speed * dt;
+          const cx = Math.round(pill.x);
+          const cy = Math.round(pill.y);
+          const distToCenter = Math.hypot(pill.x - cx, pill.y - cy);
+
+          if (distToCenter <= moveSpeed + 0.07) {
+            const nextD = chooseBestDirection(pill, pacman.x, pacman.y, false, false);
+            if (nextD !== pill.dir) {
+              pill.x = cx;
+              pill.y = cy;
+              pill.dir = nextD;
+            }
+          }
+
+          pill.x += pill.dir.x * moveSpeed;
+          pill.y += pill.dir.y * moveSpeed;
+          handleWrap(pill);
+
+          // Touching a chasing logo kills Pac-Man!
+          if (Math.hypot(pill.x - pacman.x, pill.y - pacman.y) < 0.68) {
+            triggerPacmanDeath();
+            return;
+          }
+        } else {
+          // Edible power pill state
+          if (Math.hypot(pill.x - pacman.x, pill.y - pacman.y) < 0.68) {
+            pill.eaten = true;
+            score += pill.team.points;
+            frightenedTimer = 4.0;
+            ghostEatCombo = 0;
+            sfx.eatLogo();
+
+            addPopup(
+              pill.x,
+              pill.y,
+              `+${pill.team.points.toLocaleString()} ${pill.team.abbr}`,
+              '#facc15',
+              `$${pill.team.value.toFixed(2)}B`
+            );
+
+            addConsumedOwnerCard(pill.team);
+            updateHUD();
+
+            // Check victory condition (all 30 MLB logos eaten!)
+            if (consumedTeams.length >= 30) {
+              triggerVictory();
+              return;
+            }
+          }
+        }
+      }
+    }
+
+    function snapLogosToValidTiles() {
+      for (const pill of teamPills) {
+        if (pill.eaten) continue;
+        let rx = Math.max(0, Math.min(COLS - 1, Math.round(pill.x)));
+        let ry = Math.max(0, Math.min(ROWS - 1, Math.round(pill.y)));
+        if (isWall(rx, ry, false)) {
+          // Find nearest valid neighbor
+          const neighbors = [[1,0],[-1,0],[0,1],[0,-1]];
+          for (const [dx, dy] of neighbors) {
+            if (!isWall(rx + dx, ry + dy, false)) {
+              rx += dx;
+              ry += dy;
+              break;
+            }
+          }
+        }
+        pill.x = rx;
+        pill.y = ry;
+      }
+    }
+
+    function updateReversalCycle(dt) {
+      phaseTimer -= dt;
+
+      if (reversalPhase === 'NORMAL') {
+        if (phaseTimer <= 0) {
+          reversalPhase = 'WARNING';
+          phaseTimer = WARNING_DURATION;
+          warningBeepTimer = 0;
+        }
+      } else if (reversalPhase === 'WARNING') {
+        warningBeepTimer -= dt;
+        if (warningBeepTimer <= 0) {
+          sfx.warningBeep();
+          warningBeepTimer = 0.4;
+        }
+        if (phaseTimer <= 0) {
+          reversalPhase = 'REVERSAL';
+          phaseTimer = REVERSAL_DURATION;
+          reversalPulseTimer = 0;
+          // Give each uneaten logo an initial valid direction
+          for (const pill of teamPills) {
+            if (!pill.eaten) {
+              pill.dir = chooseBestDirection(pill, pacman.x, pacman.y, false, false);
+            }
+          }
+        }
+      } else if (reversalPhase === 'REVERSAL') {
+        reversalPulseTimer -= dt;
+        if (reversalPulseTimer <= 0) {
+          sfx.reversalPulse();
+          reversalPulseTimer = 0.35;
+        }
+        if (phaseTimer <= 0) {
+          reversalPhase = 'NORMAL';
+          phaseTimer = NORMAL_DURATION;
+          snapLogosToValidTiles();
+        }
+      }
+
+      updateReversalHUD();
+    }
+
+    function triggerPacmanDeath() {
+      if (gameState !== 'PLAYING') return;
+      gameState = 'DYING';
+      deathTimer = 1.1;
+      sfx.death();
+    }
+
+    function triggerVictory() {
+      gameState = 'VICTORY';
+      sfx.victory();
+      overlayBadge.textContent = `LEVEL ${level} CLEARED!`;
+      overlayTitle.textContent = 'WORLD SERIES CHAMP!';
+      overlayDesc.innerHTML = `You consumed all <strong class="text-emerald-400">30 MLB Franchises</strong>!<br>Score: <strong class="text-yellow-300">${score.toLocaleString()}</strong>`;
+      btnStartGame.textContent = 'NEXT LEVEL';
+      gameOverlay.classList.remove('hidden');
+    }
+
+    function triggerGameOver() {
+      gameState = 'GAMEOVER';
+      overlayBadge.textContent = 'OUT OF LIVES';
+      overlayTitle.textContent = 'GAME OVER';
+      overlayDesc.innerHTML = `Final Score: <strong class="text-yellow-300">${score.toLocaleString()}</strong><br>MLB Owners Consumed: <strong class="text-cyan-300">${consumedTeams.length} / 30</strong>`;
+      btnStartGame.textContent = 'PLAY AGAIN';
+      gameOverlay.classList.remove('hidden');
+    }
+
+    /*************************************************************************
+     * 9. HIGH-DPI CANVAS RENDERING
+     *************************************************************************/
+    function resizeCanvas() {
+      const containerWidth = cabinetWrapper.clientWidth;
+      const dpr = Math.min(window.devicePixelRatio || 1, 2);
+      tileSize = containerWidth / COLS;
+      canvas.width = Math.floor(containerWidth * dpr);
+      canvas.height = Math.floor(tileSize * ROWS * dpr);
+      ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
+    }
+
+    function drawMaze(time) {
+      ctx.fillStyle = '#000000';
+      ctx.fillRect(0, 0, COLS * tileSize, ROWS * tileSize);
+
+      // Wall color based on reversal phase
+      let wallStroke = '#2563eb';
+      let wallGlow = 'rgba(37, 99, 235, 0.7)';
+      if (reversalPhase === 'WARNING') {
+        const flash = Math.floor(time * 8) % 2 === 0;
+        wallStroke = flash ? '#f59e0b' : '#3b82f6';
+        wallGlow = flash ? 'rgba(245, 158, 11, 0.8)' : 'rgba(59, 130, 246, 0.6)';
+      } else if (reversalPhase === 'REVERSAL') {
+        const flash = Math.floor(time * 10) % 2 === 0;
+        wallStroke = flash ? '#ef4444' : '#facc15';
+        wallGlow = flash ? 'rgba(239, 68, 68, 0.9)' : 'rgba(250, 204, 21, 0.85)';
+      }
+
+      for (let r = 0; r < ROWS; r++) {
+        for (let c = 0; c < COLS; c++) {
+          const cell = grid[r][c];
+          const px = c * tileSize;
+          const py = r * tileSize;
+
+          if (cell === 1) {
+            // Classic Pac-Man double-line neon wall tile
+            ctx.save();
+            ctx.strokeStyle = wallStroke;
+            ctx.shadowColor = wallGlow;
+            ctx.shadowBlur = 6;
+            ctx.lineWidth = Math.max(1.5, tileSize * 0.08);
+            const pad = tileSize * 0.14;
+            ctx.strokeRect(px + pad, py + pad, tileSize - pad * 2, tileSize - pad * 2);
+
+            ctx.shadowBlur = 0;
+            ctx.fillStyle = reversalPhase === 'REVERSAL' ? 'rgba(127, 29, 29, 0.25)' : 'rgba(23, 37, 84, 0.45)';
+            ctx.fillRect(px + pad, py + pad, tileSize - pad * 2, tileSize - pad * 2);
+            ctx.restore();
+          } else if (cell === 4) {
+            // Ghost house gate
+            ctx.fillStyle = '#f472b6';
+            ctx.fillRect(px, py + tileSize * 0.42, tileSize, tileSize * 0.16);
+          } else if (cell === 0) {
+            // Classic small dot/pellet
+            ctx.fillStyle = '#fde68a';
+            ctx.beginPath();
+            ctx.arc(px + tileSize / 2, py + tileSize / 2, tileSize * 0.11, 0, Math.PI * 2);
+            ctx.fill();
+          }
+        }
+      }
+    }
+
+    function drawTeamPills(time) {
+      const isReversal = reversalPhase === 'REVERSAL';
+      const isWarning = reversalPhase === 'WARNING';
+
+      for (const pill of teamPills) {
+        if (pill.eaten) continue;
+        const cx = (pill.x + 0.5) * tileSize;
+        const cy = (pill.y + 0.5) * tileSize;
+        const pulse = 1 + Math.sin(time * (isReversal ? 12 : 5) + pill.pulseOffset) * 0.08;
+        const radius = tileSize * 0.42 * pulse;
+
+        ctx.save();
+
+        // Aura glow
+        ctx.beginPath();
+        ctx.arc(cx, cy, radius, 0, Math.PI * 2);
+        ctx.fillStyle = pill.team.primary;
+        ctx.shadowColor = isReversal ? '#ef4444' : (isWarning ? '#f59e0b' : '#38bdf8');
+        ctx.shadowBlur = isReversal ? 16 : 9;
+        ctx.fill();
+
+        // Outer ring
+        ctx.lineWidth = Math.max(1.8, tileSize * 0.08);
+        ctx.strokeStyle = isReversal ? '#ef4444' : pill.team.secondary;
+        ctx.stroke();
+        ctx.shadowBlur = 0;
+
+        // Draw ESPN logo if loaded, else crisp Canvas monogram fallback
+        const img = logoImages[pill.team.abbr];
+        if (img && img.complete && img.naturalWidth > 0) {
+          ctx.save();
+          ctx.beginPath();
+          ctx.arc(cx, cy, radius * 0.86, 0, Math.PI * 2);
+          ctx.clip();
+          const imgSize = radius * 1.55;
+          ctx.drawImage(img, cx - imgSize / 2, cy - imgSize / 2, imgSize, imgSize);
+          ctx.restore();
+        } else {
+          ctx.fillStyle = pill.team.secondary;
+          ctx.font = `900 ${Math.max(8, Math.floor(tileSize * 0.31))}px Inter, sans-serif`;
+          ctx.textAlign = 'center';
+          ctx.textBaseline = 'middle';
+          ctx.fillText(pill.team.abbr, cx, cy + 0.5);
+        }
+
+        // Angry animated eyes during REVERSAL!
+        if (isReversal) {
+          const eyeOffX = radius * 0.34;
+          const eyeOffY = -radius * 0.15;
+          const eyeR = radius * 0.24;
+
+          ctx.fillStyle = '#ffffff';
+          ctx.beginPath();
+          ctx.arc(cx - eyeOffX, cy + eyeOffY, eyeR, 0, Math.PI * 2);
+          ctx.arc(cx + eyeOffX, cy + eyeOffY, eyeR, 0, Math.PI * 2);
+          ctx.fill();
+
+          ctx.fillStyle = '#dc2626';
+          ctx.beginPath();
+          ctx.arc(cx - eyeOffX + pill.dir.x * 1.5, cy + eyeOffY + pill.dir.y * 1.5, eyeR * 0.55, 0, Math.PI * 2);
+          ctx.arc(cx + eyeOffX + pill.dir.x * 1.5, cy + eyeOffY + pill.dir.y * 1.5, eyeR * 0.55, 0, Math.PI * 2);
+          ctx.fill();
+
+          // Angry eyebrows
+          ctx.strokeStyle = '#000000';
+          ctx.lineWidth = Math.max(1.5, tileSize * 0.07);
+          ctx.beginPath();
+          ctx.moveTo(cx - eyeOffX - eyeR, cy + eyeOffY - eyeR * 1.1);
+          ctx.lineTo(cx - eyeOffX + eyeR, cy + eyeOffY - eyeR * 0.3);
+          ctx.moveTo(cx + eyeOffX + eyeR, cy + eyeOffY - eyeR * 1.1);
+          ctx.lineTo(cx + eyeOffX - eyeR, cy + eyeOffY - eyeR * 0.3);
+          ctx.stroke();
+        }
+
+        ctx.restore();
+      }
+    }
+
+    function drawPacman() {
+      const cx = (pacman.x + 0.5) * tileSize;
+      const cy = (pacman.y + 0.5) * tileSize;
+      const r = tileSize * 0.44;
+
+      ctx.save();
+      ctx.translate(cx, cy);
+
+      if (gameState === 'DYING') {
+        const progress = Math.max(0, 1 - deathTimer / 1.1);
+        const startAngle = progress * Math.PI;
+        const endAngle = Math.PI * 2 - progress * Math.PI;
+        if (endAngle > startAngle) {
+          ctx.fillStyle = '#facc15';
+          ctx.beginPath();
+          ctx.moveTo(0, 0);
+          ctx.arc(0, 0, r, startAngle, endAngle);
+          ctx.closePath();
+          ctx.fill();
+        }
+        ctx.restore();
+        return;
+      }
+
+      ctx.rotate(pacman.facingAngle);
+      const mouth = pacman.dir === DIRS.NONE ? 0.22 : (0.06 + Math.abs(Math.sin(pacman.mouthPhase)) * 0.32);
+
+      ctx.fillStyle = '#facc15';
+      ctx.shadowColor = 'rgba(250, 204, 21, 0.75)';
+      ctx.shadowBlur = 10;
+      ctx.beginPath();
+      ctx.moveTo(0, 0);
+      ctx.arc(0, 0, r, mouth * Math.PI, (2 - mouth) * Math.PI);
+      ctx.closePath();
+      ctx.fill();
+
+      ctx.restore();
+    }
+
+    function drawGhosts(time) {
+      for (const g of ghosts) {
+        const cx = (g.x + 0.5) * tileSize;
+        const cy = (g.y + 0.5) * tileSize;
+        const r = tileSize * 0.42;
+        const isFrightened = frightenedTimer > 0 && !g.eaten;
+        const flashWhite = isFrightened && frightenedTimer < 1.4 && Math.floor(time * 10) % 2 === 0;
+
+        ctx.save();
+        ctx.fillStyle = isFrightened ? (flashWhite ? '#f8fafc' : '#1d4ed8') : g.color;
+        ctx.beginPath();
+        ctx.arc(cx, cy - r * 0.1, r, Math.PI, 0);
+        ctx.lineTo(cx + r, cy + r * 0.9);
+        // Wavy skirt bottom
+        const wave = Math.sin(time * 14) * 1.5;
+        ctx.lineTo(cx + r * 0.5, cy + r * 0.65 + wave);
+        ctx.lineTo(cx, cy + r * 0.9);
+        ctx.lineTo(cx - r * 0.5, cy + r * 0.65 - wave);
+        ctx.lineTo(cx - r, cy + r * 0.9);
+        ctx.closePath();
+        ctx.fill();
+
+        // Eyes
+        if (isFrightened) {
+          ctx.fillStyle = flashWhite ? '#ef4444' : '#fde047';
+          ctx.beginPath();
+          ctx.arc(cx - r * 0.32, cy - r * 0.1, r * 0.14, 0, Math.PI * 2);
+          ctx.arc(cx + r * 0.32, cy - r * 0.1, r * 0.14, 0, Math.PI * 2);
+          ctx.fill();
+        } else {
+          ctx.fillStyle = '#ffffff';
+          ctx.beginPath();
+          ctx.arc(cx - r * 0.32, cy - r * 0.15, r * 0.24, 0, Math.PI * 2);
+          ctx.arc(cx + r * 0.32, cy - r * 0.15, r * 0.24, 0, Math.PI * 2);
+          ctx.fill();
+
+          ctx.fillStyle = '#0f172a';
+          ctx.beginPath();
+          ctx.arc(cx - r * 0.32 + g.dir.x * 2, cy - r * 0.15 + g.dir.y * 2, r * 0.12, 0, Math.PI * 2);
+          ctx.arc(cx + r * 0.32 + g.dir.x * 2, cy - r * 0.15 + g.dir.y * 2, r * 0.12, 0, Math.PI * 2);
+          ctx.fill();
+        }
+
+        ctx.restore();
+      }
+    }
+
+    function drawPopups(dt) {
+      for (let i = floatingPopups.length - 1; i >= 0; i--) {
+        const p = floatingPopups[i];
+        p.life -= dt;
+        p.y -= dt * 0.9;
+        if (p.life <= 0) {
+          floatingPopups.splice(i, 1);
+          continue;
+        }
+        const alpha = Math.min(1, p.life / 0.5);
+        const px = (p.x + 0.5) * tileSize;
+        const py = (p.y + 0.5) * tileSize;
+
+        ctx.save();
+        ctx.globalAlpha = alpha;
+        ctx.font = `700 ${Math.max(10, Math.floor(tileSize * 0.36))}px "Press Start 2P", monospace`;
+        ctx.textAlign = 'center';
+        ctx.fillStyle = '#000000';
+        ctx.fillText(p.text, px + 1.5, py + 1.5);
+        ctx.fillStyle = p.color;
+        ctx.fillText(p.text, px, py);
+
+        if (p.subtext) {
+          ctx.font = `700 ${Math.max(9, Math.floor(tileSize * 0.3))}px Inter, sans-serif`;
+          ctx.fillStyle = '#34d399';
+          ctx.fillText(p.subtext, px, py + tileSize * 0.45);
+        }
+        ctx.restore();
+      }
+    }
+
+    /*************************************************************************
+     * 10. MAIN 60FPS GAME LOOP
+     *************************************************************************/
+    let lastTime = 0;
+
+    function gameLoop(timestamp) {
+      const dt = Math.min((timestamp - lastTime) / 1000, 0.05);
+      lastTime = timestamp;
+      const timeSec = timestamp / 1000;
+
+      if (gameState === 'PLAYING') {
+        if (frightenedTimer > 0) frightenedTimer = Math.max(0, frightenedTimer - dt);
+        updateReversalCycle(dt);
+        updatePacman(dt);
+        if (gameState === 'PLAYING') updateGhosts(dt);
+        if (gameState === 'PLAYING') updateTeamPills(dt);
+      } else if (gameState === 'DYING') {
+        deathTimer -= dt;
+        if (deathTimer <= 0) {
+          lives--;
+          updateHUD();
+          if (lives <= 0) {
+            triggerGameOver();
+          } else {
+            reversalPhase = 'NORMAL';
+            phaseTimer = NORMAL_DURATION;
+            snapLogosToValidTiles();
+            resetPositions();
+            updateReversalHUD();
+            gameState = 'PLAYING';
+          }
+        }
+      }
+
+      drawMaze(timeSec);
+      drawTeamPills(timeSec);
+      drawGhosts(timeSec);
+      drawPacman();
+      drawPopups(dt);
+
+      requestAnimationFrame(gameLoop);
+    }
+
+    /*************************************************************************
+     * 11. INPUT HANDLERS (KEYBOARD, TOUCH SWIPE, D-PAD, BUTTONS)
+     *************************************************************************/
+    function setDirection(dir) {
+      if (pacman) pacman.nextDir = dir;
+    }
+
+    window.addEventListener('keydown', (e) => {
+      if (['ArrowUp', 'ArrowDown', 'ArrowLeft', 'ArrowRight', ' '].includes(e.key)) {
+        e.preventDefault();
+      }
+      if (e.key === 'ArrowUp' || e.key === 'w' || e.key === 'W') setDirection(DIRS.UP);
+      else if (e.key === 'ArrowDown' || e.key === 's' || e.key === 'S') setDirection(DIRS.DOWN);
+      else if (e.key === 'ArrowLeft' || e.key === 'a' || e.key === 'A') setDirection(DIRS.LEFT);
+      else if (e.key === 'ArrowRight' || e.key === 'd' || e.key === 'D') setDirection(DIRS.RIGHT);
+      else if (e.key === ' ') togglePause();
+    });
+
+    // Touch swipe on canvas
+    let touchStartX = 0, touchStartY = 0;
+    canvas.addEventListener('touchstart', (e) => {
+      touchStartX = e.touches[0].clientX;
+      touchStartY = e.touches[0].clientY;
+    }, { passive: true });
+
+    canvas.addEventListener('touchend', (e) => {
+      const dx = e.changedTouches[0].clientX - touchStartX;
+      const dy = e.changedTouches[0].clientY - touchStartY;
+      if (Math.hypot(dx, dy) < 20) return;
+      if (Math.abs(dx) > Math.abs(dy)) setDirection(dx > 0 ? DIRS.RIGHT : DIRS.LEFT);
+      else setDirection(dy > 0 ? DIRS.DOWN : DIRS.UP);
+    }, { passive: true });
+
+    // Mobile D-Pad
+    const bindDpad = (id, dir) => {
+      const el = document.getElementById(id);
+      const handler = (e) => { e.preventDefault(); sfx.init(); setDirection(dir); };
+      el.addEventListener('touchstart', handler, { passive: false });
+      el.addEventListener('mousedown', handler);
+    };
+    bindDpad('dpadUp', DIRS.UP);
+    bindDpad('dpadDown', DIRS.DOWN);
+    bindDpad('dpadLeft', DIRS.LEFT);
+    bindDpad('dpadRight', DIRS.RIGHT);
+
+    // Start / Resume / Next Level button
+    btnStartGame.addEventListener('click', () => {
+      sfx.init();
+      if (gameState === 'START' || gameState === 'GAMEOVER') {
+        initLevel(false);
+        gameState = 'PLAYING';
+        gameOverlay.classList.add('hidden');
+      } else if (gameState === 'VICTORY') {
+        level++;
+        initLevel(true);
+        gameState = 'PLAYING';
+        gameOverlay.classList.add('hidden');
+      } else if (gameState === 'PAUSED') {
+        gameState = 'PLAYING';
+        gameOverlay.classList.add('hidden');
+      }
+    });
+
+    function togglePause() {
+      if (gameState === 'PLAYING') {
+        gameState = 'PAUSED';
+        overlayBadge.textContent = 'GAME PAUSED';
+        overlayTitle.textContent = 'PAUSED';
+        overlayDesc.textContent = 'Take a breather! Press Resume or Spacebar to jump back into the maze.';
+        btnStartGame.textContent = 'RESUME';
+        gameOverlay.classList.remove('hidden');
+      } else if (gameState === 'PAUSED') {
+        gameState = 'PLAYING';
+        gameOverlay.classList.add('hidden');
+      }
+    }
+
+    document.getElementById('btnPause').addEventListener('click', togglePause);
+
+    document.getElementById('btnMute').addEventListener('click', (e) => {
+      sfx.init();
+      sfx.muted = !sfx.muted;
+      e.target.textContent = sfx.muted ? '🔇 MUTED' : '🔊 SFX';
+    });
+
+    // All 30 Teams Modal
+    let wasPlayingBeforeModal = false;
+    document.getElementById('btnAllTeams').addEventListener('click', () => {
+      if (gameState === 'PLAYING') {
+        wasPlayingBeforeModal = true;
+        gameState = 'PAUSED';
+      } else {
+        wasPlayingBeforeModal = false;
+      }
+      populateAllTeamsModal();
+      teamsModal.classList.remove('hidden');
+      teamsModal.classList.add('flex');
+    });
+
+    document.getElementById('btnCloseModal').addEventListener('click', () => {
+      teamsModal.classList.add('hidden');
+      teamsModal.classList.remove('flex');
+      if (wasPlayingBeforeModal) {
+        gameState = 'PLAYING';
+        wasPlayingBeforeModal = false;
+      }
+    });
+
+    // Initialize on load
+    window.addEventListener('resize', resizeCanvas);
+    window.onload = () => {
+      initLevel(false);
+      resizeCanvas();
+      requestAnimationFrame(gameLoop);
+    };
+  </script>
+</body>
+</html>
